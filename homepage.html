@@ -1,21 +1,571 @@
 <!DOCTYPE html>
 <html lang="en-CA">
 <head>
-        <title>OPTCGdle</title>
-        <script src="api.js"></script>
-        <script src="formatting.js"></script>
-        <script src="gamelogic.js"></script>
-        <link href="./dist/output.css" rel="stylesheet">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OPTCGdle</title>
+    <link href="./dist/output.css" rel="stylesheet">
+    <style>
+        :root {
+            color-scheme: dark;
+            --bg: #0f172a;
+            --surface: #1e293b;
+            --surface-2: #334155;
+            --border: #475569;
+            --text: #f8fafc;
+            --muted: #94a3b8;
+            --exact: #16a34a;
+            --miss: #dc2626;
+            --unused: #475569;
+            --accent: #f59e0b;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.45;
+        }
+        .app {
+            max-width: 980px;
+            margin: 0 auto;
+            padding: 1.25rem 1rem 2.5rem;
+        }
+        header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 0.9rem;
+            margin-bottom: 1rem;
+        }
+        h1 {
+            margin: 0;
+            font-size: 1.75rem;
+            font-weight: 800;
+            letter-spacing: 0.03em;
+            color: var(--accent);
+        }
+        .subtitle {
+            margin: 0.15rem 0 0;
+            font-size: 0.875rem;
+            color: var(--muted);
+        }
+        .controls-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .pill-group {
+            display: inline-flex;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 0.5rem;
+            padding: 0.2rem;
+        }
+        button {
+            font: inherit;
+            cursor: pointer;
+            border: 1px solid transparent;
+            border-radius: 0.4rem;
+            padding: 0.45rem 0.8rem;
+            color: var(--text);
+            background: var(--surface-2);
+            transition: filter 0.12s ease, transform 0.08s ease;
+        }
+        button:hover:not(:disabled) { filter: brightness(1.12); }
+        button:active:not(:disabled) { transform: translateY(1px); }
+        button:disabled { opacity: 0.55; cursor: not-allowed; }
+        .mode-btn { background: transparent; color: var(--muted); }
+        .mode-btn[aria-pressed="true"] {
+            background: var(--accent);
+            color: #0f172a;
+            font-weight: 700;
+        }
+        .primary-btn {
+            background: var(--accent);
+            color: #0f172a;
+            font-weight: 700;
+        }
+        .stats-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.65rem 1.25rem;
+            margin-bottom: 0.9rem;
+            padding: 0.7rem 1rem;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 0.6rem;
+            font-size: 0.9rem;
+        }
+        .stats-bar strong { color: var(--accent); }
+        .dropdown-meta { color: var(--muted); font-size: 0.8rem; }
+
+        /* 10-slot guess bar */
+        .guess-bar {
+            display: grid;
+            grid-template-columns: repeat(10, minmax(0, 1fr));
+            gap: 0.4rem;
+            margin-bottom: 1rem;
+        }
+        .guess-slot {
+            height: 2rem;
+            border-radius: 0.35rem;
+            background: var(--unused);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: var(--text);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            padding: 0 0.2rem;
+        }
+        .guess-slot.slot-correct { background: var(--exact); }
+        .guess-slot.slot-wrong { background: var(--miss); }
+
+        /* Solve card name input */
+        .search-section {
+            position: relative;
+            margin-bottom: 1rem;
+        }
+        .search-form {
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+        .input-wrap {
+            position: relative;
+            flex: 1 1 280px;
+        }
+        #card-search {
+            width: 100%;
+            padding: 0.6rem 0.85rem;
+            border-radius: 0.5rem;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text);
+            font: inherit;
+        }
+        #card-search:focus {
+            outline: 2px solid var(--accent);
+            outline-offset: 1px;
+        }
+        #card-dropdown {
+            position: absolute;
+            top: calc(100% + 4px);
+            left: 0;
+            right: 0;
+            max-height: 240px;
+            overflow-y: auto;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 0.5rem;
+            margin: 0;
+            padding: 0.25rem;
+            list-style: none;
+            z-index: 20;
+            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.45);
+        }
+        #card-dropdown[hidden] { display: none; }
+        .dropdown-option {
+            display: flex;
+            justify-content: space-between;
+            gap: 0.75rem;
+            padding: 0.45rem 0.65rem;
+            border-radius: 0.35rem;
+            cursor: pointer;
+            font-size: 0.9rem;
+        }
+        .dropdown-option:hover,
+        .dropdown-option[aria-selected="true"] {
+            background: var(--surface-2);
+        }
+        .status-msg {
+            min-height: 1.3rem;
+            margin: 0.35rem 0 0;
+            font-size: 0.875rem;
+            color: var(--muted);
+        }
+        .status-msg.error { color: #fca5a5; }
+
+        /* Middle stage: left details + right blurry image */
+        .card-stage {
+            display: grid;
+            grid-template-columns: minmax(0, 1.35fr) minmax(200px, 280px);
+            gap: 1.25rem;
+            align-items: start;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 0.75rem;
+            padding: 1.15rem;
+            margin-bottom: 1rem;
+        }
+        @media (max-width: 720px) {
+            .card-stage { grid-template-columns: 1fr; }
+        }
+        .card-name-mask {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 1.55rem;
+            font-weight: 800;
+            letter-spacing: 0.14em;
+            word-break: break-word;
+            margin: 0 0 1rem;
+            color: var(--text);
+        }
+        .clue-rows {
+            display: grid;
+            gap: 0.65rem;
+        }
+        .clue-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.65rem;
+        }
+        .clue-label {
+            min-width: 92px;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--muted);
+            font-weight: 700;
+        }
+        .circle-pair {
+            display: inline-flex;
+            gap: 0.45rem;
+            align-items: center;
+        }
+        .clue-circle {
+            width: 38px;
+            height: 38px;
+            border-radius: 999px;
+            background: var(--unused);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.82rem;
+            font-weight: 800;
+            color: #fff;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+        }
+        .clue-circle.revealed-cost {
+            background: var(--exact);
+            font-size: 1rem;
+        }
+        .color-red { background: #dc2626; }
+        .color-blue { background: #2563eb; }
+        .color-green { background: #16a34a; }
+        .color-purple { background: #9333ea; }
+        .color-black { background: #111827; border-color: #94a3b8; }
+        .color-yellow { background: #eab308; color: #0f172a; text-shadow: none; }
+        .attr-revealed { background: var(--exact); }
+
+        .clue-masked-text {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 1rem;
+            font-weight: 700;
+            letter-spacing: 0.14em;
+            word-break: break-word;
+        }
+        .card-image-frame {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #0b1220;
+            border: 1px solid var(--border);
+            border-radius: 0.65rem;
+            padding: 0.75rem;
+            overflow: hidden;
+            min-height: 280px;
+        }
+        .card-image-frame img {
+            width: 100%;
+            max-width: 240px;
+            border-radius: 0.45rem;
+            filter: grayscale(100%) blur(14px);
+            transition: filter 0.35s ease;
+        }
+        .card-image-frame.revealed img {
+            filter: none;
+        }
+
+        /* Card text section */
+        .card-text-panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 0.65rem;
+            padding: 0.9rem 1.1rem;
+            margin-bottom: 1.1rem;
+            min-height: 4.5rem;
+        }
+        .card-text-panel h2 {
+            margin: 0 0 0.4rem;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--muted);
+        }
+        #card-text-display {
+            margin: 0;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 0.98rem;
+            letter-spacing: 0.08em;
+            line-height: 1.65;
+            word-break: break-word;
+            min-height: 1.5rem;
+        }
+
+        /* Onscreen keyboard */
+        .keyboard-panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 0.75rem;
+            padding: 0.9rem;
+        }
+        .keyboard-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.65rem;
+            gap: 0.5rem;
+        }
+        .keyboard-rows {
+            display: grid;
+            gap: 0.45rem;
+        }
+        .keyboard-rows[hidden] { display: none; }
+        .kb-row {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 0.35rem;
+        }
+        .kb-key {
+            min-width: 2.3rem;
+            padding: 0.5rem 0.6rem;
+            font-weight: 700;
+            font-size: 0.9rem;
+            background: var(--surface-2);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+        }
+        .kb-key.key-correct {
+            background: var(--exact);
+            color: #fff;
+        }
+        .kb-key.key-wrong {
+            background: var(--miss);
+            color: #fff;
+        }
+        .kb-group-label {
+            width: 100%;
+            text-align: center;
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--muted);
+            margin-top: 0.25rem;
+        }
+        .color-dot {
+            display: inline-block;
+            width: 0.75rem;
+            height: 0.75rem;
+            border-radius: 999px;
+            margin-right: 0.35rem;
+            vertical-align: middle;
+            border: 1px solid rgba(255, 255, 255, 0.4);
+        }
+        .attr-key {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+        .attr-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 1.25rem;
+            height: 1.25rem;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.65);
+            font-size: 0.75rem;
+        }
+
+        /* Result / share modal */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(2, 6, 23, 0.78);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            z-index: 40;
+        }
+        .modal-backdrop[hidden] { display: none; }
+        .modal-card {
+            width: 100%;
+            max-width: 480px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 0.75rem;
+            padding: 1.25rem;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.55);
+        }
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.75rem;
+        }
+        .modal-header h2 { margin: 0; font-size: 1.25rem; }
+        .share-preview {
+            margin: 0.75rem 0;
+            padding: 0.75rem;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 0.5rem;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 0.85rem;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        .modal-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-top: 0.75rem;
+        }
+    </style>
 </head>
 <body>
+    <main class="app">
+        <header>
+            <div>
+                <h1>OPTCGdle</h1>
+                <p class="subtitle">Guess the One Piece TCG card in 10 tries.</p>
+            </div>
+            <div class="controls-row">
+                <div class="pill-group" role="group" aria-label="Game mode">
+                    <button type="button" id="mode-daily" class="mode-btn" aria-pressed="true">Daily</button>
+                    <button type="button" id="mode-endless" class="mode-btn" aria-pressed="false">Endless</button>
+                </div>
+                <button type="button" id="new-endless-btn" hidden>New Card</button>
+                <button type="button" id="open-modal-btn" hidden>Results / Share</button>
+            </div>
+        </header>
 
-<h1>My First JavaScript</h1>
+        <section class="stats-bar" aria-label="Game status">
+            <span>Mode: <strong id="stat-mode">Daily</strong></span>
+            <span>Guesses left: <strong id="stat-lives">10</strong></span>
+            <span>Streak: <strong id="stat-streak">0</strong></span>
+            <span>Best: <strong id="stat-best">0</strong></span>
+            <span id="catalog-badge" class="dropdown-meta">Loading cards...</span>
+        </section>
 
-<button type="button"
-onclick="gameLogic()">
-Click me to  get a random OPTCG card.</button>
+        <section id="guess-bar" class="guess-bar" aria-label="Guess slots"></section>
 
-<p id="demo"></p>
+        <section class="search-section" aria-label="Card name guess">
+            <form id="guess-form" class="search-form" autocomplete="off">
+                <div class="input-wrap">
+                    <input
+                        id="card-search"
+                        type="text"
+                        placeholder="Know the card? Type its name to solve..."
+                        aria-label="Guess card name"
+                        role="combobox"
+                        aria-autocomplete="list"
+                        aria-expanded="false"
+                        aria-controls="card-dropdown"
+                    >
+                    <ul id="card-dropdown" role="listbox" hidden></ul>
+                </div>
+                <button type="submit" id="submit-guess-btn" class="primary-btn">Submit Guess</button>
+            </form>
+            <p id="status-msg" class="status-msg" role="status" aria-live="polite"></p>
+        </section>
 
+        <section class="card-stage" aria-label="Card clues">
+            <div id="card-clues-panel">
+                <h2 id="clue-name" class="card-name-mask"></h2>
+                <div class="clue-rows">
+                    <div class="clue-row">
+                        <span class="clue-label">Color</span>
+                        <div id="clue-colors" class="circle-pair" aria-label="Card colors"></div>
+                    </div>
+                    <div class="clue-row">
+                        <span class="clue-label">Attribute</span>
+                        <div id="clue-attributes" class="circle-pair" aria-label="Card attributes"></div>
+                    </div>
+                    <div class="clue-row">
+                        <span class="clue-label">Cost</span>
+                        <div id="clue-cost" class="circle-pair" aria-label="Card cost"></div>
+                    </div>
+                    <div class="clue-row">
+                        <span class="clue-label">Power</span>
+                        <span id="clue-power" class="clue-masked-text"></span>
+                    </div>
+                    <div class="clue-row">
+                        <span class="clue-label">Counter</span>
+                        <span id="clue-counter" class="clue-masked-text"></span>
+                    </div>
+                    <div class="clue-row">
+                        <span class="clue-label">Card Type</span>
+                        <span id="clue-type" class="clue-masked-text"></span>
+                    </div>
+                    <div class="clue-row">
+                        <span class="clue-label">Sub-types</span>
+                        <span id="clue-subtypes" class="clue-masked-text"></span>
+                    </div>
+                </div>
+            </div>
+            <div id="card-image-frame" class="card-image-frame">
+                <img id="clue-image" alt="Mystery card preview">
+            </div>
+        </section>
+
+        <section class="card-text-panel" aria-label="Card text">
+            <h2>Card Text</h2>
+            <p id="card-text-display"></p>
+        </section>
+
+        <section class="keyboard-panel" aria-label="Onscreen keyboard">
+            <div class="keyboard-header">
+                <span class="dropdown-meta">Click a key to reveal matching letters, numbers, punctuation, colors, or attributes.</span>
+                <button type="button" id="toggle-keyboard-btn">Special Characters</button>
+            </div>
+            <div id="keyboard-letters" class="keyboard-rows"></div>
+            <div id="keyboard-special" class="keyboard-rows" hidden></div>
+        </section>
+    </main>
+
+    <div id="result-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title" hidden>
+        <div class="modal-card">
+            <div class="modal-header">
+                <h2 id="modal-title">Game Complete</h2>
+                <button type="button" id="close-modal-btn" aria-label="Close modal">Close</button>
+            </div>
+            <p id="modal-summary"></p>
+            <div id="modal-target-card"></div>
+            <pre id="share-preview" class="share-preview"></pre>
+            <div class="modal-actions">
+                <button type="button" id="copy-share-btn" class="primary-btn">Copy Share Grid</button>
+                <button type="button" id="modal-endless-btn">Play Endless</button>
+            </div>
+            <p id="copy-feedback" class="status-msg" role="status" aria-live="polite"></p>
+        </div>
+    </div>
+
+    <script src="api.js" charset="UTF-8"></script>
+    <script src="formatting.js" charset="UTF-8"></script>
+    <script src="gamelogic.js" charset="UTF-8"></script>
 </body>
-</html> 
+</html>

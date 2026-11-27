@@ -1,7 +1,9 @@
 module.exports = {
   content: [
+    "./homepage.html",
     "./index.html",
-    "./src/**/*.{js,html}" // adjust to your folder
+    "./*.js",
+    "./src/**/*.{js,html}"
   ],
   theme: {
     extend: {},
