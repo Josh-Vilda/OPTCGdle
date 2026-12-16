@@ -7,7 +7,7 @@ const LETTER_ROWS = [
     ["Z", "X", "C", "V", "B", "N", "M"]
 ];
 
-const NUMBER_KEYS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
+const NUMBER_KEYS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 const COLOR_KEYS = ["Red", "Blue", "Green", "Purple", "Black", "Yellow"];
 const ATTRIBUTE_KEYS = [
     { value: "?", label: "?", badge: "?" },
@@ -168,6 +168,7 @@ function createGameState(options = {}) {
         revealedColors: [],
         revealedAttributes: [],
         costRevealed: false,
+        lastNumberGuess: null,
         maxGuesses,
         status: "playing" // "playing" | "won" | "lost"
     };
@@ -232,18 +233,30 @@ function submitClueGuess(state, kind, rawValue) {
     const revealedColors = [...state.revealedColors];
     const revealedAttributes = [...state.revealedAttributes];
     let costRevealed = Boolean(state.costRevealed);
+    let lastNumberGuess = state.lastNumberGuess;
 
     if (correct) {
         if (kind === "color") {
             if (!revealedColors.some((c) => c.toLowerCase() === value.toLowerCase())) {
                 revealedColors.push(value);
             }
+            lastNumberGuess = null;
         } else if (kind === "attribute") {
             if (!revealedAttributes.some((a) => a.toLowerCase() === value.toLowerCase())) {
                 revealedAttributes.push(value);
             }
-        } else if (kind === "number" && value === "10") {
-            costRevealed = true;
+            lastNumberGuess = null;
+        } else if (kind === "number") {
+            // Check for "1" followed by "0" to make "10"
+            if (lastNumberGuess === "1" && value === "0" && fields.cost === "10") {
+                costRevealed = true;
+            } else if (!revealedChars.some((c) => c.toLowerCase() === value.toLowerCase())) {
+                revealedChars.push(value);
+            }
+            if (fields.cost === value) {
+                costRevealed = true;
+            }
+            lastNumberGuess = value;
         } else {
             if (!revealedChars.some((c) => c.toLowerCase() === value.toLowerCase())) {
                 revealedChars.push(value);
@@ -251,7 +264,13 @@ function submitClueGuess(state, kind, rawValue) {
             if (kind === "number" && fields.cost === value) {
                 costRevealed = true;
             }
+            lastNumberGuess = null;
         }
+    } else if (kind === "number") {
+        // Track last number guess even if incorrect (for "1"+"0" combo)
+        lastNumberGuess = value;
+    } else {
+        lastNumberGuess = null;
     }
 
     const label = kind === "attribute" ? `Attr:${value}` : value;
@@ -275,6 +294,7 @@ function submitClueGuess(state, kind, rawValue) {
             revealedColors,
             revealedAttributes,
             costRevealed,
+            lastNumberGuess,
             status
         }
     };
@@ -495,30 +515,25 @@ function initGameUI() {
         modeEndless: document.getElementById("mode-endless"),
         newEndlessBtn: document.getElementById("new-endless-btn"),
         openModalBtn: document.getElementById("open-modal-btn"),
-        statMode: document.getElementById("stat-mode"),
-        statLives: document.getElementById("stat-lives"),
-        statStreak: document.getElementById("stat-streak"),
-        statBest: document.getElementById("stat-best"),
-        catalogBadge: document.getElementById("catalog-badge"),
         guessBar: document.getElementById("guess-bar"),
         guessForm: document.getElementById("guess-form"),
         searchInput: document.getElementById("card-search"),
         submitBtn: document.getElementById("submit-guess-btn"),
         dropdown: document.getElementById("card-dropdown"),
         statusMsg: document.getElementById("status-msg"),
-        clueName: document.getElementById("clue-name"),
+        clueNameInput: document.getElementById("clue-name-input"),
         clueColors: document.getElementById("clue-colors"),
         clueAttributes: document.getElementById("clue-attributes"),
         clueCost: document.getElementById("clue-cost"),
-        cluePower: document.getElementById("clue-power"),
         clueCounter: document.getElementById("clue-counter"),
         clueType: document.getElementById("clue-type"),
         clueSubtypes: document.getElementById("clue-subtypes"),
+        clueText: document.getElementById("clue-text"),
         cardImageFrame: document.getElementById("card-image-frame"),
         clueImage: document.getElementById("clue-image"),
-        cardTextDisplay: document.getElementById("card-text-display"),
         keyboardLetters: document.getElementById("keyboard-letters"),
         keyboardSpecial: document.getElementById("keyboard-special"),
+        toggleKeyboardBtn: document.getElementById("toggle-keyboard-btn"),
         modal: document.getElementById("result-modal"),
         modalTitle: document.getElementById("modal-title"),
         modalSummary: document.getElementById("modal-summary"),
@@ -632,15 +647,10 @@ function initGameUI() {
         const fields = getCardClueFields(state.target);
         const chars = state.revealedChars;
 
-        els.clueName.textContent = maskText(fields.name, chars, { preservePunctuation: true, revealAll });
-        els.cluePower.textContent = maskText(fields.power, chars, { revealAll });
-        els.clueCounter.textContent = maskText(fields.counter, chars, { revealAll });
-        els.clueType.textContent = maskText(fields.cardType, chars, { revealAll }) || "-";
-        els.clueSubtypes.textContent = maskText(fields.subtypes, chars, { preservePunctuation: true, revealAll }) || "-";
-        els.cardTextDisplay.textContent = fields.text
-            ? maskText(fields.text, chars, { preserveBrackets: true, preservePunctuation: true, revealAll })
-            : "";
+        // Card Name input
+        els.clueNameInput.value = maskText(fields.name, chars, { preservePunctuation: true, revealAll });
 
+        // Color circles
         const colorSet = new Set(
             (revealAll ? fields.colors : state.revealedColors).map((c) => c.toLowerCase())
         );
@@ -652,6 +662,7 @@ function initGameUI() {
             }
         });
 
+        // Attribute circles
         const attrSet = new Set(
             (revealAll ? fields.attributes : state.revealedAttributes).map((a) => a.toLowerCase())
         );
@@ -677,14 +688,46 @@ function initGameUI() {
             }
         });
 
-        const costCircle = document.createElement("span");
-        costCircle.className = "clue-circle";
-        if (revealAll || state.costRevealed) {
-            costCircle.classList.add("revealed-cost");
-            costCircle.textContent = fields.cost;
-        }
-        els.clueCost.replaceChildren(costCircle);
+        // Counter, Cost, Card Type
+        els.clueCounter.value = maskText(fields.counter, chars, { revealAll }) || "0000";
+        els.clueCost.value = (revealAll || state.costRevealed) ? fields.cost : maskText(fields.cost, chars, { revealAll }) || "??";
+        els.clueType.value = maskText(fields.cardType, chars, { revealAll }) || "-";
 
+        // Sub-types (dynamic - supports any number)
+        const subtypes = fields.subtypes.split(" / ").filter(Boolean);
+        const frag = document.createDocumentFragment();
+        if (subtypes.length === 0) {
+            const input = document.createElement("input");
+            input.type = "text";
+            input.className = "clue-input-subtype";
+            input.readOnly = true;
+            input.value = "-";
+            frag.appendChild(input);
+        } else {
+            subtypes.forEach((subtype, idx) => {
+                const input = document.createElement("input");
+                input.type = "text";
+                input.className = "clue-input-subtype";
+                input.readOnly = true;
+                input.value = maskText(subtype, chars, { preservePunctuation: true, revealAll }) || "-";
+                input.setAttribute("aria-label", `Sub-type ${idx + 1}`);
+                frag.appendChild(input);
+                if (idx < subtypes.length - 1) {
+                    const sep = document.createElement("span");
+                    sep.className = "clue-separator";
+                    sep.textContent = " / ";
+                    frag.appendChild(sep);
+                }
+            });
+        }
+        els.clueSubtypes.replaceChildren(frag);
+
+        // Card Text
+        els.clueText.textContent = fields.text
+            ? maskText(fields.text, chars, { preserveBrackets: true, preservePunctuation: true, revealAll })
+            : "";
+
+        // Image
         if (typeof isSafeImageUrl === "function" && isSafeImageUrl(state.target.image)) {
             els.clueImage.src = state.target.image;
             els.clueImage.alt = revealAll ? state.target.name : "Mystery card";
@@ -785,7 +828,6 @@ function initGameUI() {
             }
             specialFrag.appendChild(rowEl);
         }
-
         els.keyboardSpecial.replaceChildren(specialFrag);
     }
 
@@ -826,13 +868,6 @@ function initGameUI() {
         els.modeEndless.setAttribute("aria-pressed", isDaily ? "false" : "true");
         els.newEndlessBtn.hidden = isDaily;
         els.openModalBtn.hidden = state.status === "playing";
-
-        els.statMode.textContent = isDaily ? `Daily (${state.dateKey})` : "Endless";
-        els.statLives.textContent = String(Math.max(0, state.maxGuesses - state.guesses.length));
-
-        const { stats } = loadDailyProgress();
-        els.statStreak.textContent = String(stats.effectiveStreak);
-        els.statBest.textContent = String(stats.maxStreak);
 
         const finished = state.status !== "playing";
         els.searchInput.disabled = finished;
@@ -962,6 +997,20 @@ function initGameUI() {
         }
     });
 
+    document.addEventListener("keydown", (e) => {
+        if (!state || state.status !== "playing") return;
+        if (e.target === els.searchInput) return;
+
+        const key = e.key.toUpperCase();
+        if (/^[A-Z]$/.test(key)) {
+            e.preventDefault();
+            handleClueKey("letter", key);
+        } else if (/^[0-9]$/.test(key)) {
+            e.preventDefault();
+            handleClueKey("number", key);
+        }
+    });
+
     els.guessForm.addEventListener("submit", handleNameSubmit);
     els.modeDaily.addEventListener("click", () => startMode("daily"));
     els.modeEndless.addEventListener("click", () => startMode("endless"));
@@ -984,10 +1033,6 @@ function initGameUI() {
     (async () => {
         const result = await fetchCardCatalog();
         catalog = result.cards;
-        els.catalogBadge.textContent =
-            result.source === "api"
-                ? `Catalog: ${catalog.length} cards`
-                : `Offline fallback: ${catalog.length} cards`;
         startMode("daily");
     })();
 }
