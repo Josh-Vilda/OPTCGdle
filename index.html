@@ -339,18 +339,18 @@
             gap: 0.5rem;
         }
         .keyboard-rows {
-            display: grid;
+            display: flex;
+            flex-direction: column;
             gap: 0.45rem;
         }
         .keyboard-rows[hidden] { display: none; }
         .kb-row {
             display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
             gap: 0.35rem;
         }
         .kb-key {
-            min-width: 2.3rem;
+            flex: 1;
+            min-width: 0;
             padding: 0.5rem 0.6rem;
             font-weight: 700;
             font-size: 0.9rem;
@@ -365,14 +365,12 @@
             background: var(--miss);
             color: #fff;
         }
-        .kb-group-label {
-            width: 100%;
-            text-align: center;
-            font-size: 0.72rem;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            color: var(--muted);
-            margin-top: 0.25rem;
+        .kb-key.kb-toggle {
+            background: var(--accent);
+            color: var(--bg);
+        }
+        .kb-key.kb-toggle:hover:not(:disabled) {
+            filter: brightness(1.1);
         }
         .color-dot {
             display: inline-block;
@@ -388,15 +386,13 @@
             align-items: center;
             gap: 0.35rem;
         }
-        .attr-icon {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
+        .attr-icon-img {
             width: 1.25rem;
             height: 1.25rem;
-            border-radius: 999px;
-            background: rgba(15, 23, 42, 0.65);
-            font-size: 0.75rem;
+        }
+        .clue-attr-img {
+            width: 1.5rem;
+            height: 1.5rem;
         }
 
         /* Result / share modal */
@@ -538,10 +534,6 @@
         </section>
 
         <section class="keyboard-panel" aria-label="Onscreen keyboard">
-            <div class="keyboard-header">
-                <span class="dropdown-meta">Click a key to reveal matching letters, numbers, punctuation, colors, or attributes.</span>
-                <button type="button" id="toggle-keyboard-btn">Special Characters</button>
-            </div>
             <div id="keyboard-letters" class="keyboard-rows"></div>
             <div id="keyboard-special" class="keyboard-rows" hidden></div>
         </section>
@@ -564,8 +556,8 @@
         </div>
     </div>
 
-    <script src="api.js" charset="UTF-8"></script>
-    <script src="formatting.js" charset="UTF-8"></script>
-    <script src="gamelogic.js" charset="UTF-8"></script>
+    <script src="./src/js/api.js" charset="UTF-8"></script>
+    <script src="./src/js/formatting.js" charset="UTF-8"></script>
+    <script src="./src/js/game-logic.js" charset="UTF-8"></script>
 </body>
 </html>

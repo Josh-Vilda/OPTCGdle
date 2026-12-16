@@ -8,7 +8,6 @@ const LETTER_ROWS = [
 ];
 
 const NUMBER_KEYS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
-const PUNCTUATION_KEYS = [".", "-", "'", "/", ":", ",", "+", "!", "?", "(", ")", "&"];
 const COLOR_KEYS = ["Red", "Blue", "Green", "Purple", "Black", "Yellow"];
 const ATTRIBUTE_KEYS = [
     { value: "?", label: "?", badge: "?" },
@@ -104,7 +103,7 @@ function getCardClueFields(rawTarget) {
 }
 
 function maskText(text, revealedChars, options = {}) {
-    const { preserveBrackets = false, revealAll = false } = options;
+    const { preserveBrackets = false, preservePunctuation = false, revealAll = false } = options;
     const str = String(text || "");
     if (!str) {
         return "";
@@ -122,6 +121,8 @@ function maskText(text, revealedChars, options = {}) {
         if (/\s/.test(ch)) {
             out += ch;
         } else if (preserveBrackets && (ch === "[" || ch === "]")) {
+            out += ch;
+        } else if (preservePunctuation && /[.,!?;:'"()-]/.test(ch)) {
             out += ch;
         } else if (revealedSet.has(ch.toLowerCase())) {
             out += ch;
@@ -516,7 +517,6 @@ function initGameUI() {
         cardImageFrame: document.getElementById("card-image-frame"),
         clueImage: document.getElementById("clue-image"),
         cardTextDisplay: document.getElementById("card-text-display"),
-        toggleKeyboardBtn: document.getElementById("toggle-keyboard-btn"),
         keyboardLetters: document.getElementById("keyboard-letters"),
         keyboardSpecial: document.getElementById("keyboard-special"),
         modal: document.getElementById("result-modal"),
@@ -632,13 +632,13 @@ function initGameUI() {
         const fields = getCardClueFields(state.target);
         const chars = state.revealedChars;
 
-        els.clueName.textContent = maskText(fields.name, chars, { revealAll });
+        els.clueName.textContent = maskText(fields.name, chars, { preservePunctuation: true, revealAll });
         els.cluePower.textContent = maskText(fields.power, chars, { revealAll });
         els.clueCounter.textContent = maskText(fields.counter, chars, { revealAll });
         els.clueType.textContent = maskText(fields.cardType, chars, { revealAll }) || "-";
-        els.clueSubtypes.textContent = maskText(fields.subtypes, chars, { revealAll }) || "-";
+        els.clueSubtypes.textContent = maskText(fields.subtypes, chars, { preservePunctuation: true, revealAll }) || "-";
         els.cardTextDisplay.textContent = fields.text
-            ? maskText(fields.text, chars, { preserveBrackets: true, revealAll })
+            ? maskText(fields.text, chars, { preserveBrackets: true, preservePunctuation: true, revealAll })
             : "";
 
         const colorSet = new Set(
@@ -660,7 +660,20 @@ function initGameUI() {
                 circle.classList.add("attr-revealed");
                 circle.dataset.attribute = attr.toLowerCase();
                 circle.title = attr;
-                circle.textContent = attr === "?" ? "?" : attr.slice(0, 2);
+                const attrMap = {
+                    "?": "questionMark",
+                    "Ranged": "ranged",
+                    "Slash": "slash",
+                    "Strike": "strike",
+                    "Special": "special",
+                    "Wisdom": "wisdom"
+                };
+                const file = attrMap[attr] || "questionMark";
+                const img = document.createElement("img");
+                img.src = `./assets/attributes/${file}.png`;
+                img.alt = attr;
+                img.className = "clue-attr-img";
+                circle.replaceChildren(img);
             }
         });
 
@@ -696,11 +709,20 @@ function initGameUI() {
             btn.append(dot, document.createTextNode(label));
         } else if (kind === "attribute") {
             btn.classList.add("attr-key");
-            const icon = document.createElement("span");
-            icon.className = "attr-icon";
-            icon.dataset.attribute = value.toLowerCase();
-            icon.textContent = ATTRIBUTE_KEYS.find((a) => a.value === value)?.badge || value[0];
-            btn.append(icon, document.createTextNode(label));
+            const img = document.createElement("img");
+            const attrMap = {
+                "?": "questionMark",
+                "Ranged": "ranged",
+                "Slash": "slash",
+                "Strike": "strike",
+                "Special": "special",
+                "Wisdom": "wisdom"
+            };
+            const file = attrMap[value] || "questionMark";
+            img.src = `./assets/attributes/${file}.png`;
+            img.alt = value;
+            img.className = "attr-icon-img";
+            btn.append(img, document.createTextNode(label));
         } else {
             btn.textContent = label;
         }
@@ -711,11 +733,25 @@ function initGameUI() {
 
     function buildKeyboards() {
         const lettersFrag = document.createDocumentFragment();
-        for (const row of LETTER_ROWS) {
+        for (let i = 0; i < LETTER_ROWS.length; i++) {
+            const row = LETTER_ROWS[i];
             const rowEl = document.createElement("div");
             rowEl.className = "kb-row";
             for (const letter of row) {
                 rowEl.appendChild(createKeyButton("letter", letter, letter));
+            }
+            // Add toggle button to the last row (after M)
+            if (i === LETTER_ROWS.length - 1) {
+                const toggleBtn = document.createElement("button");
+                toggleBtn.type = "button";
+                toggleBtn.className = "kb-key kb-toggle";
+                toggleBtn.innerHTML = '123 <img src="./assets/attributes/slash.png" alt="Slash" class="attr-icon-img">';
+                toggleBtn.addEventListener("click", () => {
+                    showSpecial = true;
+                    els.keyboardLetters.hidden = true;
+                    els.keyboardSpecial.hidden = false;
+                });
+                rowEl.appendChild(toggleBtn);
             }
             lettersFrag.appendChild(rowEl);
         }
@@ -723,23 +759,33 @@ function initGameUI() {
 
         const specialFrag = document.createDocumentFragment();
         const sections = [
-            { label: "Numbers", kind: "number", keys: NUMBER_KEYS.map((v) => ({ value: v, label: v })) },
-            { label: "Punctuation", kind: "punctuation", keys: PUNCTUATION_KEYS.map((v) => ({ value: v, label: v })) },
-            { label: "Colors", kind: "color", keys: COLOR_KEYS.map((v) => ({ value: v, label: v })) },
-            { label: "Attributes", kind: "attribute", keys: ATTRIBUTE_KEYS }
+            { keys: NUMBER_KEYS.map((v) => ({ kind: "number", value: v, label: v })) },
+            { keys: ATTRIBUTE_KEYS.map((a) => ({ kind: "attribute", value: a.value, label: a.label })) },
+            { keys: COLOR_KEYS.map((v) => ({ kind: "color", value: v, label: v })) }
         ];
 
-        for (const section of sections) {
-            const heading = document.createElement("div");
-            heading.className = "kb-group-label";
-            heading.textContent = section.label;
+        for (let i = 0; i < sections.length; i++) {
             const rowEl = document.createElement("div");
             rowEl.className = "kb-row";
-            for (const item of section.keys) {
-                rowEl.appendChild(createKeyButton(section.kind, item.value, item.label));
+            for (const item of sections[i].keys) {
+                rowEl.appendChild(createKeyButton(item.kind, item.value, item.label));
             }
-            specialFrag.append(heading, rowEl);
+            // Add ABC button to the last row (colors row)
+            if (i === sections.length - 1) {
+                const abcBtn = document.createElement("button");
+                abcBtn.type = "button";
+                abcBtn.className = "kb-key kb-toggle";
+                abcBtn.textContent = "ABC";
+                abcBtn.addEventListener("click", () => {
+                    showSpecial = false;
+                    els.keyboardLetters.hidden = false;
+                    els.keyboardSpecial.hidden = true;
+                });
+                rowEl.appendChild(abcBtn);
+            }
+            specialFrag.appendChild(rowEl);
         }
+
         els.keyboardSpecial.replaceChildren(specialFrag);
     }
 
@@ -914,13 +960,6 @@ function initGameUI() {
         if (!els.guessForm.contains(e.target)) {
             closeDropdown();
         }
-    });
-
-    els.toggleKeyboardBtn.addEventListener("click", () => {
-        showSpecial = !showSpecial;
-        els.keyboardLetters.hidden = showSpecial;
-        els.keyboardSpecial.hidden = !showSpecial;
-        els.toggleKeyboardBtn.textContent = showSpecial ? "Letters (A-Z)" : "Special Characters";
     });
 
     els.guessForm.addEventListener("submit", handleNameSubmit);

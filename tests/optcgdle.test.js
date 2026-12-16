@@ -9,7 +9,7 @@ function loadBrowserScripts() {
         Math, RegExp, Set, Map, Array, Number, String, Date, JSON, Error, Object, Promise, console
     });
     const root = path.resolve(__dirname, "..");
-    for (const file of ["api.js", "formatting.js", "gamelogic.js"]) {
+    for (const file of ["src/js/api.js", "src/js/formatting.js", "src/js/game-logic.js"]) {
         vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), ctx, { filename: file });
     }
     return ctx;
